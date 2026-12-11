@@ -21,8 +21,24 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Tìm mã nguồn (thư mục con hoặc file zip)
+        run: |
+          find_pkg() { find . -name package.json -not -path '*/node_modules/*' -exec grep -l '"name": "billiards"' {} + | head -1; }
+          pkg=$(find_pkg || true)
+          if [ -z "$pkg" ]; then
+            for z in $(find . -name '*.zip'); do unzip -qo "$z" -d _src; done
+            pkg=$(find_pkg || true)
+          fi
+          if [ -z "$pkg" ]; then
+            echo "::error::Repo chưa có mã nguồn game (package.json). Các file đang có:"
+            find . -maxdepth 3 -not -path './.git*'
+            exit 1
+          fi
+          echo "SRC=$(realpath "$(dirname "$pkg")")" >> "$GITHUB_ENV"
+
       - name: Build game web
         run: |
+          cd "$SRC"
           corepack enable
           yarn install --immutable
           yarn build
@@ -31,7 +47,7 @@ jobs:
       - name: Tạo dự án Android bằng Capacitor
         run: |
           mkdir "$RUNNER_TEMP/app"
-          cp -r dist "$RUNNER_TEMP/app/www"
+          cp -r "$SRC/dist" "$RUNNER_TEMP/app/www"
           cd "$RUNNER_TEMP/app"
           npm init -y
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
