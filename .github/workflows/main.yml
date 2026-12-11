@@ -1,0 +1,59 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build game web
+        run: |
+          corepack enable
+          yarn install --immutable
+          yarn build
+          test -f dist/index.js
+
+      - name: Tạo dự án Android bằng Capacitor
+        run: |
+          mkdir "$RUNNER_TEMP/app"
+          cp -r dist "$RUNNER_TEMP/app/www"
+          cd "$RUNNER_TEMP/app"
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId": "com.billiards.offline",
+            "appName": "Bida Offline",
+            "webDir": "www"
+          }
+          JSON
+          npx cap add android
+          # khóa màn hình ngang
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Build APK
+        run: |
+          cd "$RUNNER_TEMP/app/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: bida-offline-apk
+          path: ${{ runner.temp }}/app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
